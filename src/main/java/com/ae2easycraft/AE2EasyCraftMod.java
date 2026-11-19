@@ -11,11 +11,11 @@ import cpw.mods.fml.common.event.FMLPreInitializationEvent;
 import cpw.mods.fml.common.event.FMLServerStartingEvent;
 
 @Mod(
-        modid = AE2EasyCraftMod.MODID,
-        version = Tags.VERSION,
-        name = AE2EasyCraftMod.NAME,
-        acceptedMinecraftVersions = "[1.7.10]",
-        dependencies = "required-after:appliedenergistics2;after:ae2wct;after:NotEnoughItems")
+    modid = AE2EasyCraftMod.MODID,
+    version = Tags.VERSION,
+    name = AE2EasyCraftMod.NAME,
+    acceptedMinecraftVersions = "[1.7.10]",
+    dependencies = "required-after:appliedenergistics2;after:ae2wct;after:NotEnoughItems")
 public class AE2EasyCraftMod {
 
     public static final String MODID = "ae2easycraft";

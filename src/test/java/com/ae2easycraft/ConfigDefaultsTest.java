@@ -20,11 +20,11 @@ public class ConfigDefaultsTest {
     @Test
     public void parseHelpersHandleValidAndInvalidInputs() {
         assertEquals(
-                Config.ExportStrategy.FIRST_FIT,
-                Config.parseEnum("first_fit", Config.ExportStrategy.class, Config.ExportStrategy.LOAD_BALANCE));
+            Config.ExportStrategy.FIRST_FIT,
+            Config.parseEnum("first_fit", Config.ExportStrategy.class, Config.ExportStrategy.LOAD_BALANCE));
         assertEquals(
-                Config.ExportStrategy.LOAD_BALANCE,
-                Config.parseEnum("invalid", Config.ExportStrategy.class, Config.ExportStrategy.LOAD_BALANCE));
+            Config.ExportStrategy.LOAD_BALANCE,
+            Config.parseEnum("invalid", Config.ExportStrategy.class, Config.ExportStrategy.LOAD_BALANCE));
         assertEquals(0x5540B0FF, Config.parseHexColor("0x5540B0FF", 0));
         assertEquals(0x11223344, Config.parseHexColor("#11223344", 0));
         assertEquals(0xCAFEBABE, Config.parseHexColor("not-a-hex", 0xCAFEBABE));

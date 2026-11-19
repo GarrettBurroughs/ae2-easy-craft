@@ -1,0 +1,15 @@
+// Stage Forge's unpacked MCP mappings into run/conf so stock PO2 CodeChickenLib 1.1.3.138
+// resolves ObfMapping$MCPRemapper cleanly in dev matching patchedMc names (no Swing JFileChooser).
+def prepareCclMappings = tasks.register("prepareCclMappings", Copy) {
+    def gradleHome = gradle.gradleUserHomeDir
+    from(new File(gradleHome, "caches/minecraft/net/minecraftforge/forge/1.7.10-10.13.4.1614-1.7.10/unpacked/conf")) {
+        include("packaged.srg", "fields.csv", "methods.csv")
+    }
+    into(layout.projectDirectory.dir("run/conf"))
+}
+
+tasks.matching {
+    it.name in ["runClient", "runServer", "runClient17", "runServer17", "runClient21", "runServer21", "runClient25", "runServer25"]
+}.configureEach {
+    dependsOn(prepareCclMappings)
+}

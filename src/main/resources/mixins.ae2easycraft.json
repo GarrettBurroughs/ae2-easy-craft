@@ -1,0 +1,9 @@
+{
+  "required": false,
+  "minVersion": "0.8.5-GTNH",
+  "package": "com.ae2easycraft.mixins",
+  "refmap": "mixins.ae2easycraft.refmap.json",
+  "target": "@env(DEFAULT)",
+  "compatibilityLevel": "JAVA_8",
+  "mixins": []
+}

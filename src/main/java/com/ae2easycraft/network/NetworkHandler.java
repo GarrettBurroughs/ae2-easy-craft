@@ -7,8 +7,7 @@ import cpw.mods.fml.common.network.simpleimpl.SimpleNetworkWrapper;
 
 public final class NetworkHandler {
 
-    public static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE
-            .newSimpleChannel(AE2EasyCraftMod.MODID);
+    public static final SimpleNetworkWrapper CHANNEL = NetworkRegistry.INSTANCE.newSimpleChannel(AE2EasyCraftMod.MODID);
 
     private static int nextPacketId = 0;
 

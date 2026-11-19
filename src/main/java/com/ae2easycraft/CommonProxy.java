@@ -15,11 +15,11 @@ public class CommonProxy {
         NetworkHandler.init();
 
         AE2EasyCraftMod.LOG.info(
-                "Initializing {} {} (WCT loaded: {}, NEI loaded: {})",
-                AE2EasyCraftMod.NAME,
-                Tags.VERSION,
-                Loader.isModLoaded("ae2wct"),
-                Loader.isModLoaded("NotEnoughItems"));
+            "Initializing {} {} (WCT loaded: {}, NEI loaded: {})",
+            AE2EasyCraftMod.NAME,
+            Tags.VERSION,
+            Loader.isModLoaded("ae2wct"),
+            Loader.isModLoaded("NotEnoughItems"));
     }
 
     public void init(FMLInitializationEvent event) {}

@@ -22,17 +22,15 @@ public class LateMixinLoader implements ILateMixinLoader {
         boolean ae2Loaded = loadedMods.contains("appliedenergistics2");
         boolean wctLoaded = loadedMods.contains("ae2wct");
 
-        AE2EasyCraftMod.LOG.info(
-                "LateMixinLoader discovering mixins (appliedenergistics2={}, ae2wct={})",
-                ae2Loaded,
-                wctLoaded);
+        AE2EasyCraftMod.LOG
+            .info("LateMixinLoader discovering mixins (appliedenergistics2={}, ae2wct={})", ae2Loaded, wctLoaded);
 
         if (ae2Loaded) {
-            // AE2 late mixins will be registered here
+            mixins.add("ae2.MixinAppEngBootstrap");
         }
 
         if (wctLoaded) {
-            // Optional Wireless Crafting Terminal late mixins will be registered here
+            mixins.add("wct.MixinWCTBootstrap");
         }
 
         return mixins;
