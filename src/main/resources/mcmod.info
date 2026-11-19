@@ -1,0 +1,21 @@
+{
+	"modListVersion": 2,
+	"modList": [{
+		"modid": "${modId}",
+		"name": "${modName}",
+		"description": "Quality-of-life crafting and pattern automation addon for Applied Energistics 2 (1.7.10 / Project Ozone 2 compatible).",
+		"version": "${modVersion}",
+		"mcversion": "${minecraftVersion}",
+		"url": "",
+		"updateUrl": "",
+		"authorList": ["AE2 Easy Craft"],
+		"credits": "Built for Minecraft 1.7.10 with UniMixins and Applied Energistics 2 rv3.",
+		"logoFile": "",
+		"screenshots": [],
+		"parent": "",
+		"requiredMods": ["appliedenergistics2"],
+		"dependencies": ["appliedenergistics2", "ae2wct", "NotEnoughItems"],
+		"dependants": [],
+		"useDependencyInformation": true
+	}]
+}

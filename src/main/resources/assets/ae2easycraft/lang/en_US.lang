@@ -1,0 +1,15 @@
+# AE2 Easy Craft Localization (en_US)
+gui.ae2easycraft.auto_fill.title=Auto-Fill Blank Patterns
+gui.ae2easycraft.auto_fill.on=Enabled (Refill to %d, craft %d when empty)
+gui.ae2easycraft.auto_fill.off=Disabled
+gui.ae2easycraft.auto_export.title=Auto-Export Crafting Patterns
+gui.ae2easycraft.auto_export.on=Enabled (Export to Molecular Assembler Interface)
+gui.ae2easycraft.auto_export.off=Disabled
+gui.ae2easycraft.ghost_craft.button=Auto-Craft Missing Ingredients
+gui.ae2easycraft.ghost_craft.confirm.title=Confirm Missing Ingredients Craft
+gui.ae2easycraft.ghost_craft.confirm.start=Start
+gui.ae2easycraft.ghost_craft.confirm.cancel=Cancel
+gui.ae2easycraft.ghost_craft.confirm.sequential=Queued sequentially across available Crafting CPUs
+chat.ae2easycraft.export.no_interface=No active Molecular Assembler ME Interface with an empty pattern slot was found.
+chat.ae2easycraft.export.duplicate_warn=Warning: A crafting pattern for %s already exists on this ME network.
+chat.ae2easycraft.export.duplicate_blocked=Skipped auto-export: A crafting pattern for %s already exists on this ME network.
