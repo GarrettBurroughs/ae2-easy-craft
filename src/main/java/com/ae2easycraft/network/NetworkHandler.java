@@ -4,6 +4,7 @@ import com.ae2easycraft.AE2EasyCraftMod;
 
 import cpw.mods.fml.common.network.NetworkRegistry;
 import cpw.mods.fml.common.network.simpleimpl.SimpleNetworkWrapper;
+import cpw.mods.fml.relauncher.Side;
 
 public final class NetworkHandler {
 
@@ -14,9 +15,38 @@ public final class NetworkHandler {
     private NetworkHandler() {}
 
     public static void init() {
-        // Packets for F2 (Ghost Grid & Confirmation Craft) and F3/F4 (Pattern Terminal Toggles)
-        // will be registered here as each feature is implemented.
         nextPacketId = 0;
+
+        // Feature F3 & F4: Pattern Terminal toggles
+        CHANNEL.registerMessage(
+            PacketTogglePatternOption.Handler.class,
+            PacketTogglePatternOption.class,
+            nextId(),
+            Side.SERVER);
+        CHANNEL.registerMessage(
+            PacketSyncPatternOptions.Handler.class,
+            PacketSyncPatternOptions.class,
+            nextId(),
+            Side.CLIENT);
+
+        // Feature F2: Crafting Terminal & WCT ghost grid + confirmation craft
+        CHANNEL.registerMessage(PacketSyncGhostGrid.Handler.class, PacketSyncGhostGrid.class, nextId(), Side.CLIENT);
+        CHANNEL.registerMessage(PacketClearGhostGrid.Handler.class, PacketClearGhostGrid.class, nextId(), Side.SERVER);
+        CHANNEL.registerMessage(
+            PacketRequestGhostCraftPlan.Handler.class,
+            PacketRequestGhostCraftPlan.class,
+            nextId(),
+            Side.SERVER);
+        CHANNEL.registerMessage(
+            PacketSyncGhostCraftPlan.Handler.class,
+            PacketSyncGhostCraftPlan.class,
+            nextId(),
+            Side.CLIENT);
+        CHANNEL.registerMessage(
+            PacketConfirmGhostCraft.Handler.class,
+            PacketConfirmGhostCraft.class,
+            nextId(),
+            Side.SERVER);
     }
 
     public static int nextId() {

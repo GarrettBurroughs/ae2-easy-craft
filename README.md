@@ -1,20 +1,29 @@
 # AE2 Easy Craft (1.7.10)
 
-Quality-of-life addon mod for **Applied Energistics 2 (`rv3-beta-6`)** targeting **Minecraft 1.7.10** and **Project Ozone 2: Reloaded (`2.4.0`)**, including optional support for p455w0rd's **Wireless Crafting Terminal (`ae2wct`)**.
+Quality-of-life addon mod for **Applied Energistics 2 (`rv3-beta-6`)** targeting **Minecraft 1.7.10** and **Project Ozone 2: Reloaded (`2.4.0`)**, with optional integration for p455w0rd's **Wireless Crafting Terminal (`ae2wct`)**.
 
-## Planned Features
-- **Craftable-Aware Pattern Shift-Click:** Shift-clicking an NEI recipe into the ME Pattern Terminal prioritizes Stored -> Craftable -> First NEI candidate fallback.
-- **Crafting Terminal & WCT Ghost Grid + Confirmation Craft:** Missing craftable ingredients populate as ghost items in the 3x3 crafting grid, with an in-GUI button opening a combined crafting plan confirmation screen (with sequential CPU queueing) that crafts and populates directly into the grid.
-- **Pattern Terminal Auto-Fill Blank Patterns Toggle:** Persistent toggle that refills blank patterns up to 64 from ME storage and autocrafts 1 at a time when storage is empty.
-- **Pattern Terminal Auto-Export Toggle:** Persistent toggle that load-balances newly encoded crafting patterns into active ME Interfaces adjacent to Molecular Assemblers.
+## Features
+- **Craftable-Aware Pattern Shift-Click (F1):** Shift-clicking an NEI recipe into the ME Pattern Terminal prioritizes **Stored -> Craftable -> First NEI candidate fallback** (respecting OreDict variants) without pulling real items from ME storage or player inventory.
+- **Crafting Terminal & WCT Ghost Grid + Confirmation Craft (F2):** Shift-clicking an NEI recipe fills missing-but-craftable slots with translucent ghost items. Clicking the in-GUI craft button computes combined crafting plans asynchronously and opens an AE2-styled confirmation modal (`GuiGhostCraftConfirm`) showing total bytes, available/to-craft/missing breakdown (including cross-job shared-material contention), CPU selector, and sequential CPU queueing. Crafted items inject directly into the open 3x3 grid and safely deposit into ME storage if the terminal closes or goes out of wireless range.
+- **Pattern Terminal Auto-Fill Blank Patterns Toggle (F3):** Persistent NBT toggle button on the ME Pattern Terminal that refills blank patterns from ME storage up to **64**, and autocrafts **1 at a time** (via AE2's `ICraftingRequester` + `MultiCraftingTracker`) when storage is empty and the blank slot runs out.
+- **Pattern Terminal Auto-Export Toggle (F4):** Persistent NBT toggle button on the ME Pattern Terminal that automatically exports newly encoded **crafting** patterns (never processing patterns) to an active ME Interface (`TileInterface` or `PartInterface`) adjacent to a Molecular Assembler, **load-balancing** across interfaces by adjacent assembler count and fewest used slots.
 
-## Build & Test
-- `./gradlew test` — Run fast Tier 1 pure-Java unit tests.
-- `./gradlew build` — Compile, reobfuscate, and produce release jar in `build/libs/`.
-- `./gradlew runServer` — Boot headless Forge 1.7.10 server with UniMixins + PO2's AE2/WCT/NEI stack.
-- `./gradlew runClient` — Boot minimal dev client sandbox (local desktop).
+## Configuration (`config/ae2easycraft.cfg`)
+- `pattern_terminal.allowUncraftableFallback` (default: `true`)
+- `pattern_terminal.blankRefillTarget` (default: `64`)
+- `pattern_terminal.blankCraftBatchSize` (default: `1`)
+- `pattern_terminal.exportStrategy` (`LOAD_BALANCE` | `FIRST_FIT`, default: `LOAD_BALANCE`)
+- `pattern_terminal.exportDuplicatePolicy` (`WARN` | `ALLOW` | `BLOCK`, default: `WARN`)
+- `crafting_terminal.queueSequentialWhenSingleCpu` (default: `true`)
+- `crafting_terminal.ghostOverlayColor` (default: `0x4438A8FF`)
+
+## Build & Verification
+- `./gradlew test` — Run fast Tier 1 pure-Java unit tests (25 tests across 7 suites).
+- `./gradlew spotlessApply check build` — Format, lint (Checkstyle), test, compile, reobfuscate, and produce release jar in `build/libs/`.
+- `./gradlew runServer -PauditMixins=true` — Boot headless Forge 1.7.10 server with UniMixins + PO2's AE2/WCT/NEI stack and run `MixinEnvironment.audit()`.
+- `./gradlew runClient` — Boot minimal dev client sandbox on a local desktop.
 
 ## Production Installation (Project Ozone 2 `2.4.0`)
-Place both jars into `mods/`:
-1. `+unimixins-all-1.7.10-<version>.jar`
-2. `ae2easycraft-<version>.jar`
+Place both jars into `mods/` (required on both client and server; 100% save-safe to add or remove):
+1. `+unimixins-all-1.7.10-<version>.jar` *(leading `+` ensures Forge loads UniMixins first)*
+2. `ae2easycraft-<version>.jar` *(reobfuscated release jar from `build/libs/`)*

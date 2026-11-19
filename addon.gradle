@@ -8,8 +8,13 @@ def prepareCclMappings = tasks.register("prepareCclMappings", Copy) {
     into(layout.projectDirectory.dir("run/conf"))
 }
 
+def auditMixinsProp = providers.gradleProperty("auditMixins").map { it.toBoolean() }.orElse(false)
+
 tasks.matching {
     it.name in ["runClient", "runServer", "runClient17", "runServer17", "runClient21", "runServer21", "runClient25", "runServer25"]
 }.configureEach {
     dependsOn(prepareCclMappings)
+    if (auditMixinsProp.get()) {
+        jvmArgs("-Dae2easycraft.auditMixins=true", "-Dmixin.checks.interfaces=true")
+    }
 }
