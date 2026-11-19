@@ -10,4 +10,6 @@ public interface IGhostTerminalScreen {
     void ae2easycraft$setSuppressContainerClose(boolean suppress);
 
     boolean ae2easycraft$isSuppressContainerClose();
+
+    void ae2easycraft$renderDeferredGhostTooltip(int mouseX, int mouseY);
 }

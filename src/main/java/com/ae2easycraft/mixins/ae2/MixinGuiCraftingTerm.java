@@ -79,14 +79,6 @@ public abstract class MixinGuiCraftingTerm extends GuiMEMonitorable implements I
                     .setTooltipMessage(GhostSlotRenderer.buildAutoCraftButtonTooltip(craftingSlots, ghostGrid));
             }
         }
-
-        if (this.mc != null && this.mc.thePlayer != null && this.mc.thePlayer.inventory.getItemStack() == null) {
-            String hoverTip = GhostSlotRenderer
-                .getHoveredGhostTooltip(craftingSlots, ghostGrid, offsetX, offsetY, mouseX, mouseY);
-            if (hoverTip != null) {
-                this.drawTooltip(mouseX - offsetX, mouseY - offsetY, 0, hoverTip);
-            }
-        }
     }
 
     @Inject(method = "actionPerformed", at = @At("TAIL"))
@@ -128,5 +120,22 @@ public abstract class MixinGuiCraftingTerm extends GuiMEMonitorable implements I
     @Override
     public boolean ae2easycraft$isSuppressContainerClose() {
         return this.ae2easycraft$suppressContainerClose;
+    }
+
+    @Override
+    public void ae2easycraft$renderDeferredGhostTooltip(int mouseX, int mouseY) {
+        if (!(this.inventorySlots instanceof IGhostGridContainer)) {
+            return;
+        }
+        if (this.mc == null || this.mc.thePlayer == null || this.mc.thePlayer.inventory.getItemStack() != null) {
+            return;
+        }
+        ItemStack[] ghostGrid = ((IGhostGridContainer) this.inventorySlots).ae2easycraft$getGhostGrid();
+        List<Slot> craftingSlots = ae2easycraft$collectCraftingSlots();
+        String hoverTip = GhostSlotRenderer
+            .getHoveredGhostTooltip(craftingSlots, ghostGrid, this.guiLeft, this.guiTop, mouseX, mouseY);
+        if (hoverTip != null) {
+            this.drawTooltip(mouseX, mouseY, 0, hoverTip);
+        }
     }
 }

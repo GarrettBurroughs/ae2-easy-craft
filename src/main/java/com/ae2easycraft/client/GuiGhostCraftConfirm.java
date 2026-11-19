@@ -38,7 +38,7 @@ public class GuiGhostCraftConfirm extends GuiScreen {
     private static final int PANEL_HEIGHT = 216;
     private static final int COLS = 3;
     private static final int VISIBLE_ROWS = 5;
-    private static final int CELL_WIDTH = 74;
+    private static final int CELL_WIDTH = 72;
     private static final int CELL_HEIGHT = 26;
     private static final int CELL_GAP_X = 3;
     private static final int CELL_GAP_Y = 2;

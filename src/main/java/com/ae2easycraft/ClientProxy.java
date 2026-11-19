@@ -3,6 +3,8 @@ package com.ae2easycraft;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiScreen;
 import net.minecraft.entity.player.EntityPlayer;
+import net.minecraftforge.client.event.GuiScreenEvent;
+import net.minecraftforge.common.MinecraftForge;
 
 import com.ae2easycraft.bridge.IGhostGridContainer;
 import com.ae2easycraft.bridge.IGhostTerminalScreen;
@@ -14,6 +16,7 @@ import com.ae2easycraft.network.PacketSyncPatternOptions;
 
 import cpw.mods.fml.common.event.FMLInitializationEvent;
 import cpw.mods.fml.common.event.FMLPreInitializationEvent;
+import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 
 public class ClientProxy extends CommonProxy {
 
@@ -25,6 +28,14 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void init(FMLInitializationEvent event) {
         super.init(event);
+        MinecraftForge.EVENT_BUS.register(this);
+    }
+
+    @SubscribeEvent
+    public void onDrawScreenPost(GuiScreenEvent.DrawScreenEvent.Post event) {
+        if (event.gui instanceof IGhostTerminalScreen) {
+            ((IGhostTerminalScreen) event.gui).ae2easycraft$renderDeferredGhostTooltip(event.mouseX, event.mouseY);
+        }
     }
 
     @Override
