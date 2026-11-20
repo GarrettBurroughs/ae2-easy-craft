@@ -17,6 +17,7 @@ import com.ae2easycraft.bridge.IPatternTerminalContainer;
 import com.ae2easycraft.bridge.IPatternTerminalSettings;
 import com.ae2easycraft.network.NetworkHandler;
 import com.ae2easycraft.network.PacketSyncPatternOptions;
+import com.ae2easycraft.pattern.BlankFillMode;
 import com.ae2easycraft.pattern.BlankPatternRefillService;
 import com.ae2easycraft.pattern.PatternExportService;
 
@@ -50,7 +51,7 @@ public abstract class MixinContainerPatternTerm extends ContainerMEMonitorable i
     }
 
     @Unique
-    private boolean ae2easycraft$clientAutoFillBlank;
+    private BlankFillMode ae2easycraft$clientBlankFillMode = BlankFillMode.DISABLED;
 
     @Unique
     private boolean ae2easycraft$clientAutoExportPattern;
@@ -65,7 +66,7 @@ public abstract class MixinContainerPatternTerm extends ContainerMEMonitorable i
     private boolean ae2easycraft$initialSyncSent;
 
     @Unique
-    private boolean ae2easycraft$lastAutoFillBlank;
+    private BlankFillMode ae2easycraft$lastBlankFillMode = BlankFillMode.DISABLED;
 
     @Unique
     private boolean ae2easycraft$lastAutoExportPattern;
@@ -87,7 +88,8 @@ public abstract class MixinContainerPatternTerm extends ContainerMEMonitorable i
     private void ae2easycraft$onConstruct(InventoryPlayer ip, ITerminalHost monitorable, CallbackInfo ci) {
         if (Platform.isServer() && this.patternTerminal instanceof IPatternTerminalSettings) {
             IPatternTerminalSettings settings = (IPatternTerminalSettings) this.patternTerminal;
-            if (settings.ae2easycraft$isAutoFillBlank()) {
+            if (settings.ae2easycraft$getBlankFillMode()
+                .isEnabled()) {
                 settings.ae2easycraft$tryRefillBlankPatterns();
             }
         }
@@ -95,14 +97,23 @@ public abstract class MixinContainerPatternTerm extends ContainerMEMonitorable i
 
     @Inject(method = "encode", at = @At("HEAD"), remap = false)
     private void ae2easycraft$beforeEncode(CallbackInfo ci) {
-        // If blank pattern slot is empty and Auto-Fill is ON, immediately pull stored blank patterns
+        if (!Platform.isServer() || !(this.patternTerminal instanceof IPatternTerminalSettings)) {
+            return;
+        }
+        EntityPlayer player = this.getPlayerInv() != null ? this.getPlayerInv().player : null;
+        ContainerPatternTerm self = (ContainerPatternTerm) (Object) this;
+
+        // If a previous crafting pattern is waiting in the brief auto-export display window,
+        // flush it immediately so rapid back-to-back encoding never overwrites it.
+        PatternExportService.flushPendingExport(this.patternTerminal, player, self);
+
+        // If blank pattern slot is empty and Auto-Fill is enabled, pull stored blank patterns
         // before AE2 checks whether patternSlotIN has a blank pattern so encoding succeeds on one click.
-        if (Platform.isServer() && this.patternTerminal instanceof IPatternTerminalSettings) {
-            IPatternTerminalSettings settings = (IPatternTerminalSettings) this.patternTerminal;
-            if (settings.ae2easycraft$isAutoFillBlank() && this.patternSlotIN != null
-                && this.patternSlotIN.getStack() == null) {
-                settings.ae2easycraft$tryRefillBlankPatterns();
-            }
+        IPatternTerminalSettings settings = (IPatternTerminalSettings) this.patternTerminal;
+        if (settings.ae2easycraft$getBlankFillMode()
+            .isEnabled() && this.patternSlotIN != null
+            && this.patternSlotIN.getStack() == null) {
+            settings.ae2easycraft$tryRefillBlankPatterns();
         }
     }
 
@@ -114,13 +125,14 @@ public abstract class MixinContainerPatternTerm extends ContainerMEMonitorable i
         ContainerPatternTerm self = (ContainerPatternTerm) (Object) this;
         EntityPlayer player = this.getPlayerInv() != null ? this.getPlayerInv().player : null;
 
-        // Feature F4: Auto-export newly encoded crafting pattern to Molecular Assembler ME Interface
-        PatternExportService.tryAutoExportEncodedPattern(self, player);
+        // Feature F4: Schedule auto-export after brief visual delay so the pattern visibly appears in the slot
+        PatternExportService.scheduleAutoExportEncodedPattern(self, player);
 
-        // Feature F3: Refill blank patterns up to 64 (or autocraft 1 if now empty)
+        // Feature F3: Refill blank patterns up to 64 (and autocraft 1 when empty if mode is STORAGE_AND_CRAFT)
         if (this.patternTerminal instanceof IPatternTerminalSettings) {
             IPatternTerminalSettings settings = (IPatternTerminalSettings) this.patternTerminal;
-            if (settings.ae2easycraft$isAutoFillBlank()) {
+            if (settings.ae2easycraft$getBlankFillMode()
+                .isEnabled()) {
                 settings.ae2easycraft$tryRefillBlankPatterns();
             }
         }
@@ -137,12 +149,12 @@ public abstract class MixinContainerPatternTerm extends ContainerMEMonitorable i
         }
 
         IPatternTerminalSettings settings = (IPatternTerminalSettings) this.patternTerminal;
-        boolean autoFill = settings.ae2easycraft$isAutoFillBlank();
+        BlankFillMode fillMode = settings.ae2easycraft$getBlankFillMode();
         boolean autoExport = settings.ae2easycraft$isAutoExportPattern();
 
         // Advance pending crafting Future immediately; throttle periodic stock top-ups to once per second
-        if (autoFill) {
-            if (settings.ae2easycraft$isBlankCraftPending()) {
+        if (fillMode.isEnabled()) {
+            if (fillMode.allowsCrafting() && settings.ae2easycraft$isBlankCraftPending()) {
                 settings.ae2easycraft$tryRefillBlankPatterns();
             } else if (++this.ae2easycraft$refillTickCounter >= 20) {
                 this.ae2easycraft$refillTickCounter = 0;
@@ -166,18 +178,18 @@ public abstract class MixinContainerPatternTerm extends ContainerMEMonitorable i
         boolean blankCraftable = grid != null
             && BlankPatternRefillService.isBlankPatternCraftable(grid, player.worldObj);
 
-        if (!this.ae2easycraft$initialSyncSent || autoFill != this.ae2easycraft$lastAutoFillBlank
+        if (!this.ae2easycraft$initialSyncSent || fillMode != this.ae2easycraft$lastBlankFillMode
             || autoExport != this.ae2easycraft$lastAutoExportPattern
             || inFlight != this.ae2easycraft$lastBlankCraftInFlight
             || blankCraftable != this.ae2easycraft$lastBlankCraftable) {
             this.ae2easycraft$initialSyncSent = true;
-            this.ae2easycraft$lastAutoFillBlank = autoFill;
+            this.ae2easycraft$lastBlankFillMode = fillMode;
             this.ae2easycraft$lastAutoExportPattern = autoExport;
             this.ae2easycraft$lastBlankCraftInFlight = inFlight;
             this.ae2easycraft$lastBlankCraftable = blankCraftable;
 
             NetworkHandler.CHANNEL.sendTo(
-                new PacketSyncPatternOptions(this.windowId, autoFill, autoExport, inFlight, blankCraftable),
+                new PacketSyncPatternOptions(this.windowId, fillMode, autoExport, inFlight, blankCraftable),
                 (EntityPlayerMP) player);
         }
     }
@@ -198,8 +210,9 @@ public abstract class MixinContainerPatternTerm extends ContainerMEMonitorable i
     }
 
     @Override
-    public boolean ae2easycraft$isAutoFillBlankClient() {
-        return this.ae2easycraft$clientAutoFillBlank;
+    public BlankFillMode ae2easycraft$getBlankFillModeClient() {
+        return this.ae2easycraft$clientBlankFillMode != null ? this.ae2easycraft$clientBlankFillMode
+            : BlankFillMode.DISABLED;
     }
 
     @Override
@@ -218,9 +231,9 @@ public abstract class MixinContainerPatternTerm extends ContainerMEMonitorable i
     }
 
     @Override
-    public void ae2easycraft$applySyncedOptions(boolean autoFillBlank, boolean autoExportPattern,
+    public void ae2easycraft$applySyncedOptions(BlankFillMode blankFillMode, boolean autoExportPattern,
         boolean blankCraftInFlight, boolean blankCraftable) {
-        this.ae2easycraft$clientAutoFillBlank = autoFillBlank;
+        this.ae2easycraft$clientBlankFillMode = blankFillMode != null ? blankFillMode : BlankFillMode.DISABLED;
         this.ae2easycraft$clientAutoExportPattern = autoExportPattern;
         this.ae2easycraft$clientBlankCraftInFlight = blankCraftInFlight;
         this.ae2easycraft$clientBlankCraftable = blankCraftable;

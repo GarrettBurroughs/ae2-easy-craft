@@ -3,6 +3,7 @@ package com.ae2easycraft.network;
 import net.minecraft.entity.player.EntityPlayerMP;
 
 import com.ae2easycraft.bridge.IPatternTerminalSettings;
+import com.ae2easycraft.pattern.BlankFillMode;
 
 import appeng.container.implementations.ContainerPatternTerm;
 import appeng.parts.reporting.PartPatternTerminal;
@@ -12,8 +13,8 @@ import cpw.mods.fml.common.network.simpleimpl.MessageContext;
 import io.netty.buffer.ByteBuf;
 
 /**
- * C2S packet toggling Auto-Fill Blank Patterns (F3) or Auto-Export Crafting Patterns (F4)
- * on the player's currently open ME Pattern Terminal.
+ * C2S packet cycling Auto-Fill Blank Patterns mode (F3: Disabled -> Fill from Storage ->
+ * Fill from Storage + Craft) or toggling Auto-Export Crafting Patterns (F4) on the open Pattern Terminal.
  */
 public class PacketTogglePatternOption implements IMessage {
 
@@ -54,10 +55,13 @@ public class PacketTogglePatternOption implements IMessage {
 
             IPatternTerminalSettings settings = (IPatternTerminalSettings) term;
             if (message.optionId == OPTION_AUTO_FILL_BLANK) {
-                boolean next = !settings.ae2easycraft$isAutoFillBlank();
-                settings.ae2easycraft$setAutoFillBlank(next);
-                if (next) {
+                BlankFillMode next = settings.ae2easycraft$getBlankFillMode()
+                    .next();
+                settings.ae2easycraft$setBlankFillMode(next);
+                if (next.isEnabled()) {
                     settings.ae2easycraft$tryRefillBlankPatterns();
+                } else {
+                    settings.ae2easycraft$setBlankCraftPending(false);
                 }
             } else if (message.optionId == OPTION_AUTO_EXPORT_PATTERN) {
                 settings.ae2easycraft$setAutoExportPattern(!settings.ae2easycraft$isAutoExportPattern());

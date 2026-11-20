@@ -54,7 +54,8 @@ public final class BlankPatternRefillService {
             return;
         }
         IPatternTerminalSettings settings = (IPatternTerminalSettings) terminal;
-        if (!settings.ae2easycraft$isAutoFillBlank()) {
+        BlankFillMode fillMode = settings.ae2easycraft$getBlankFillMode();
+        if (!fillMode.isEnabled()) {
             settings.ae2easycraft$setBlankCraftPending(false);
             PENDING_CRAFT_POLLS.remove(terminal);
             return;
@@ -119,6 +120,7 @@ public final class BlankPatternRefillService {
         boolean craftable = isBlankPatternCraftable(grid, world);
 
         BlankPatternRefillPolicy.RefillPlan plan = BlankPatternRefillPolicy.compute(
+            fillMode,
             currentCount,
             maxStack,
             Config.blankRefillTarget,
@@ -152,7 +154,13 @@ public final class BlankPatternRefillService {
             }
         }
 
-        // Step 2: Poll pending crafting job or start a new 1-at-a-time craft when blank slot is empty
+        // Step 2: Poll pending crafting job or start a new 1-at-a-time craft only in STORAGE_AND_CRAFT mode
+        if (!fillMode.allowsCrafting()) {
+            settings.ae2easycraft$setBlankCraftPending(false);
+            PENDING_CRAFT_POLLS.remove(terminal);
+            return;
+        }
+
         if (tracker != null && craftingGrid != null
             && (pendingFuture || (currentCount < 1 && plan.getCraftToRequest() > 0))) {
             int craftQty = Math.min(Math.max(1, Config.blankCraftBatchSize), maxStack);

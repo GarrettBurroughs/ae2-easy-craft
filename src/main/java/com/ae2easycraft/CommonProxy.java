@@ -6,6 +6,7 @@ import com.ae2easycraft.network.PacketSyncGhostCraftPlan;
 import com.ae2easycraft.network.PacketSyncGhostGrid;
 import com.ae2easycraft.network.PacketSyncPatternOptions;
 import com.ae2easycraft.pattern.BlankPatternRefillService;
+import com.ae2easycraft.pattern.PatternExportService;
 
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
@@ -51,6 +52,7 @@ public class CommonProxy {
 
     public void serverStopping(FMLServerStoppingEvent event) {
         BlankPatternRefillService.clearAll();
+        PatternExportService.clearAll();
         GhostCraftingManager.clearAll();
     }
 
@@ -58,6 +60,7 @@ public class CommonProxy {
     public void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
             BlankPatternRefillService.onServerTick();
+            PatternExportService.onServerTick();
             GhostCraftingManager.onServerTick();
         }
     }

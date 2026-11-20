@@ -2,9 +2,13 @@ package com.ae2easycraft.pattern;
 
 /**
  * Pure refill/autocraft decision policy for Feature F3 (Auto-Fill Blank Patterns).
- * Refills the blank pattern slot from ME storage up to {@code refillTarget} (default 64),
- * and requests {@code craftBatchSize} (default 1) via autocrafting only when storage is empty
- * and the blank slot has run out.
+ * Supports three modes via {@link BlankFillMode}:
+ * <ul>
+ * <li>{@link BlankFillMode#DISABLED}: no extraction or crafting.</li>
+ * <li>{@link BlankFillMode#STORAGE_ONLY}: refills up to {@code refillTarget} from storage, never crafts.</li>
+ * <li>{@link BlankFillMode#STORAGE_AND_CRAFT}: refills from storage, and requests {@code craftBatchSize}
+ * when storage is empty and the blank slot has run out.</li>
+ * </ul>
  */
 public final class BlankPatternRefillPolicy {
 
@@ -33,8 +37,12 @@ public final class BlankPatternRefillPolicy {
 
     private BlankPatternRefillPolicy() {}
 
-    public static RefillPlan compute(int currentBlankCount, int maxSlotStackSize, int refillTarget, int craftBatchSize,
-        long availableInStorage, boolean craftable, boolean craftInFlight) {
+    public static RefillPlan compute(BlankFillMode mode, int currentBlankCount, int maxSlotStackSize, int refillTarget,
+        int craftBatchSize, long availableInStorage, boolean craftable, boolean craftInFlight) {
+        if (mode == null || mode == BlankFillMode.DISABLED) {
+            return new RefillPlan(0, 0);
+        }
+
         int safeCurrent = Math.max(0, currentBlankCount);
         int safeMax = Math.max(1, maxSlotStackSize);
         int effectiveTarget = Math.min(Math.max(1, refillTarget), safeMax);
@@ -45,7 +53,7 @@ public final class BlankPatternRefillPolicy {
 
         int countAfterExtract = safeCurrent + extract;
         int craftRequest = 0;
-        if (countAfterExtract < 1 && craftable && !craftInFlight) {
+        if (mode.allowsCrafting() && countAfterExtract < 1 && craftable && !craftInFlight) {
             craftRequest = Math.min(Math.max(1, craftBatchSize), safeMax);
         }
 

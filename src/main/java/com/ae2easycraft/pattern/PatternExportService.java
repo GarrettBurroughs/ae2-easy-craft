@@ -1,9 +1,12 @@
 package com.ae2easycraft.pattern;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.WeakHashMap;
 
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.IInventory;
@@ -14,7 +17,6 @@ import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.ae2easycraft.Config;
-import com.ae2easycraft.bridge.IPatternTerminalContainer;
 import com.ae2easycraft.bridge.IPatternTerminalSettings;
 
 import appeng.api.config.Settings;
@@ -26,53 +28,158 @@ import appeng.api.networking.crafting.ICraftingGrid;
 import appeng.api.networking.crafting.ICraftingPatternDetails;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.container.implementations.ContainerPatternTerm;
-import appeng.container.slot.SlotRestrictedInput;
 import appeng.helpers.DualityInterface;
 import appeng.helpers.IInterfaceHost;
 import appeng.parts.misc.PartInterface;
 import appeng.parts.reporting.PartPatternTerminal;
 import appeng.tile.crafting.TileMolecularAssembler;
+import appeng.tile.inventory.AppEngInternalInventory;
 import appeng.tile.misc.TileInterface;
 
 /**
  * Server-side service for Feature F4: automatically exports newly encoded crafting patterns
- * into an active ME Interface adjacent to a Molecular Assembler on the same ME network.
+ * into an active ME Interface adjacent to a Molecular Assembler on the same ME network,
+ * with a configurable brief visual delay so the encoded pattern visibly appears in the slot.
  */
 public final class PatternExportService {
 
+    private static final int ENCODED_SLOT_INDEX = 1;
+
+    private static final class PendingExport {
+
+        int ticksRemaining;
+        final WeakReference<EntityPlayer> playerRef;
+        final WeakReference<ContainerPatternTerm> containerRef;
+
+        PendingExport(int ticksRemaining, EntityPlayer player, ContainerPatternTerm container) {
+            this.ticksRemaining = ticksRemaining;
+            this.playerRef = new WeakReference<>(player);
+            this.containerRef = new WeakReference<>(container);
+        }
+    }
+
+    private static final Map<PartPatternTerminal, PendingExport> PENDING_EXPORTS = new WeakHashMap<>();
+
     private PatternExportService() {}
 
-    public static void tryAutoExportEncodedPattern(ContainerPatternTerm container, EntityPlayer player) {
+    /**
+     * Schedules an auto-export after {@link Config#exportDelayTicks} (or runs immediately if delay is 0)
+     * so the player visibly sees the encoded pattern in the output slot before it moves to an interface.
+     */
+    public static void scheduleAutoExportEncodedPattern(ContainerPatternTerm container, EntityPlayer player) {
         if (container == null || player == null || player.worldObj == null || player.worldObj.isRemote) {
             return;
         }
-
         PartPatternTerminal terminal = container.getPatternTerminal();
         if (!(terminal instanceof IPatternTerminalSettings)
             || !((IPatternTerminalSettings) terminal).ae2easycraft$isAutoExportPattern()) {
             return;
         }
-        if (!(container instanceof IPatternTerminalContainer)) {
+
+        // Only schedule if slot 1 actually holds a valid crafting pattern (never processing patterns)
+        AppEngInternalInventory termPatterns = ((IPatternTerminalSettings) terminal).ae2easycraft$getPatternInventory();
+        if (termPatterns == null) {
+            return;
+        }
+        ItemStack encoded = termPatterns.getStackInSlot(ENCODED_SLOT_INDEX);
+        if (!isCraftablePattern(encoded, player.worldObj)) {
             return;
         }
 
-        SlotRestrictedInput outSlot = ((IPatternTerminalContainer) container).ae2easycraft$getPatternSlotOUT();
-        if (outSlot == null) {
+        int delay = Math.max(0, Config.exportDelayTicks);
+        if (delay == 0) {
+            PENDING_EXPORTS.remove(terminal);
+            exportFromTerminal(terminal, player, container);
+        } else {
+            PENDING_EXPORTS.put(terminal, new PendingExport(delay, player, container));
+        }
+    }
+
+    /**
+     * Immediately flushes any pending delayed export for this terminal (called right before encoding
+     * a new pattern so rapid back-to-back encodes never overwrite a waiting pattern).
+     */
+    public static void flushPendingExport(PartPatternTerminal terminal, EntityPlayer fallbackPlayer,
+        ContainerPatternTerm fallbackContainer) {
+        if (terminal == null) {
             return;
         }
-        ItemStack encoded = outSlot.getStack();
-        if (encoded == null || encoded.stackSize <= 0 || !(encoded.getItem() instanceof ICraftingPatternItem)) {
+        PendingExport pending = PENDING_EXPORTS.remove(terminal);
+        if (pending != null) {
+            EntityPlayer player = pending.playerRef.get();
+            if (player == null) {
+                player = fallbackPlayer;
+            }
+            ContainerPatternTerm container = pending.containerRef.get();
+            if (container == null) {
+                container = fallbackContainer;
+            }
+            exportFromTerminal(terminal, player, container);
+        }
+    }
+
+    public static void onServerTick() {
+        if (PENDING_EXPORTS.isEmpty()) {
+            return;
+        }
+        List<PartPatternTerminal> snapshot = new ArrayList<>(PENDING_EXPORTS.keySet());
+        for (PartPatternTerminal terminal : snapshot) {
+            PendingExport pending = PENDING_EXPORTS.get(terminal);
+            if (pending == null) {
+                continue;
+            }
+            if (terminal == null || terminal.getTile() == null
+                || terminal.getTile()
+                    .isInvalid()) {
+                PENDING_EXPORTS.remove(terminal);
+                continue;
+            }
+            pending.ticksRemaining--;
+            if (pending.ticksRemaining <= 0) {
+                PENDING_EXPORTS.remove(terminal);
+                exportFromTerminal(terminal, pending.playerRef.get(), pending.containerRef.get());
+            }
+        }
+    }
+
+    public static void clearAll() {
+        PENDING_EXPORTS.clear();
+    }
+
+    public static void tryAutoExportEncodedPattern(ContainerPatternTerm container, EntityPlayer player) {
+        if (container == null || player == null || player.worldObj == null || player.worldObj.isRemote) {
+            return;
+        }
+        exportFromTerminal(container.getPatternTerminal(), player, container);
+    }
+
+    private static void exportFromTerminal(PartPatternTerminal terminal, EntityPlayer player,
+        ContainerPatternTerm container) {
+        if (!(terminal instanceof IPatternTerminalSettings)
+            || !((IPatternTerminalSettings) terminal).ae2easycraft$isAutoExportPattern()) {
+            return;
+        }
+        TileEntity hostTile = terminal.getTile();
+        if (hostTile == null || hostTile.getWorldObj() == null || hostTile.getWorldObj().isRemote) {
+            return;
+        }
+        World world = hostTile.getWorldObj();
+
+        AppEngInternalInventory termPatterns = ((IPatternTerminalSettings) terminal).ae2easycraft$getPatternInventory();
+        if (termPatterns == null) {
+            return;
+        }
+        ItemStack encoded = termPatterns.getStackInSlot(ENCODED_SLOT_INDEX);
+        if (!isCraftablePattern(encoded, world)) {
             return;
         }
 
-        World world = player.worldObj;
         ICraftingPatternDetails details = ((ICraftingPatternItem) encoded.getItem()).getPatternForItem(encoded, world);
-        // Never export processing patterns to Molecular Assemblers
         if (details == null || !details.isCraftable()) {
             return;
         }
 
-        IGridNode termNode = container.getNetworkNode();
+        IGridNode termNode = terminal.getGridNode();
         if (termNode == null || !termNode.isActive()) {
             return;
         }
@@ -91,12 +198,10 @@ public final class PatternExportService {
                     String displayName = outputs[0].getItemStack()
                         .getDisplayName();
                     if (Config.exportDuplicatePolicy == Config.DuplicatePolicy.BLOCK) {
-                        player.addChatMessage(
-                            new ChatComponentTranslation("chat.ae2easycraft.export.duplicate_blocked", displayName));
+                        notifyPlayer(player, "chat.ae2easycraft.export.duplicate_blocked", displayName);
                         return;
                     }
-                    player.addChatMessage(
-                        new ChatComponentTranslation("chat.ae2easycraft.export.duplicate_warn", displayName));
+                    notifyPlayer(player, "chat.ae2easycraft.export.duplicate_warn", displayName);
                 }
             }
         }
@@ -106,7 +211,7 @@ public final class PatternExportService {
             .selectBest(candidates, Config.exportStrategy, Config.skipHiddenInterfaces);
 
         if (best == null) {
-            player.addChatMessage(new ChatComponentTranslation("chat.ae2easycraft.export.no_interface"));
+            notifyPlayer(player, "chat.ae2easycraft.export.no_interface");
             return;
         }
 
@@ -114,7 +219,7 @@ public final class PatternExportService {
         IInventory patternInv = targetDuality.getPatterns();
         int targetSlot = best.getFirstEmptySlot();
         if (patternInv == null || targetSlot < 0 || patternInv.getStackInSlot(targetSlot) != null) {
-            player.addChatMessage(new ChatComponentTranslation("chat.ae2easycraft.export.no_interface"));
+            notifyPlayer(player, "chat.ae2easycraft.export.no_interface");
             return;
         }
 
@@ -127,12 +232,33 @@ public final class PatternExportService {
         targetDuality.saveChanges();
 
         if (encoded.stackSize <= 1) {
-            outSlot.putStack(null);
+            termPatterns.setInventorySlotContents(ENCODED_SLOT_INDEX, null);
         } else {
             encoded.stackSize--;
-            outSlot.onSlotChanged();
+            termPatterns.setInventorySlotContents(ENCODED_SLOT_INDEX, encoded);
         }
-        container.detectAndSendChanges();
+        termPatterns.markDirty();
+        if (terminal.getHost() != null) {
+            terminal.getHost()
+                .markForSave();
+        }
+        if (container != null && player != null && player.openContainer == container) {
+            container.detectAndSendChanges();
+        }
+    }
+
+    private static boolean isCraftablePattern(ItemStack stack, World world) {
+        if (stack == null || stack.stackSize <= 0 || !(stack.getItem() instanceof ICraftingPatternItem)) {
+            return false;
+        }
+        ICraftingPatternDetails details = ((ICraftingPatternItem) stack.getItem()).getPatternForItem(stack, world);
+        return details != null && details.isCraftable();
+    }
+
+    private static void notifyPlayer(EntityPlayer player, String key, Object... args) {
+        if (player != null) {
+            player.addChatMessage(new ChatComponentTranslation(key, args));
+        }
     }
 
     private static List<InterfaceSelector.InterfaceCandidate<DualityInterface>> collectCandidates(IGrid grid) {

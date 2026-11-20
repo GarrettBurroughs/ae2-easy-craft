@@ -94,12 +94,18 @@ public class GhostCraftingSession implements ICraftingRequester {
     private final BaseActionSource actionSource;
     private final World world;
 
+    private static final int MAX_SEQUENTIAL_CPU_WAIT_TICKS = 40;
+    private static final int SEQUENTIAL_SETTLE_TICKS = 2;
+
     private final List<PendingCalc> planningCalcs = new ArrayList<>();
     private final List<CompiledJob> compiledJobs = new ArrayList<>();
     private final List<ICraftingCPU> offeredCpus = new ArrayList<>();
     private final Set<ICraftingLink> activeLinks = new HashSet<>();
     private final Deque<IAEItemStack> sequentialQueue = new ArrayDeque<>();
     private PendingCalc sequentialNextCalc;
+    private ICraftingJob pendingSequentialJob;
+    private int sequentialCpuRetryTicks;
+    private int sequentialSettleTicks;
     private ICraftingCPU preferredSequentialCpu;
 
     private boolean awaitingConfirm;
@@ -200,7 +206,19 @@ public class GhostCraftingSession implements ICraftingRequester {
             }
         }
 
-        // 2. Poll next sequential queue crafting calculation if in progress
+        // 2. Poll pending sequential job waiting for a CPU to finish flushing
+        if (this.pendingSequentialJob != null) {
+            if (this.detached || getOpenGhostContainer() == null) {
+                this.pendingSequentialJob = null;
+                this.sequentialCpuRetryTicks = 0;
+                this.sequentialQueue.clear();
+                return;
+            }
+            trySubmitPendingSequentialJob();
+            return;
+        }
+
+        // 3. Poll next sequential queue crafting calculation if in progress
         if (this.sequentialNextCalc != null) {
             if (this.detached || getOpenGhostContainer() == null) {
                 this.sequentialNextCalc.future.cancel(true);
@@ -214,7 +232,11 @@ public class GhostCraftingSession implements ICraftingRequester {
                 submitSequentialCalculatedJob(doneCalc);
             }
         } else if (!this.sequentialQueue.isEmpty() && this.activeLinks.isEmpty() && !this.detached) {
-            startNextSequentialCalc();
+            if (this.sequentialSettleTicks > 0) {
+                this.sequentialSettleTicks--;
+            } else {
+                startNextSequentialCalc();
+            }
         }
     }
 
@@ -237,6 +259,7 @@ public class GhostCraftingSession implements ICraftingRequester {
             return;
         }
 
+        final Map<IAEItemStack, Long> simulatedStorageCache = new HashMap<>();
         List<JobPlanInput<IAEItemStack>> mergerInputs = new ArrayList<>();
         Map<IAEItemStack, ItemStack> displayStacks = new HashMap<>();
 
@@ -258,6 +281,7 @@ public class GhostCraftingSession implements ICraftingRequester {
                 .createItemList();
             job.populatePlan(planList);
 
+            boolean isSim = job.isSimulation();
             List<ItemRequirement<IAEItemStack>> reqs = new ArrayList<>();
             for (IAEItemStack entry : planList) {
                 if (entry == null) {
@@ -273,10 +297,25 @@ public class GhostCraftingSession implements ICraftingRequester {
                 }
                 long toExtract = Math.max(0L, entry.getStackSize());
                 long toCraft = Math.max(0L, entry.getCountRequestable());
-                reqs.add(new ItemRequirement<>(key, toExtract, toCraft, 0L));
+                long reportedMissing = 0L;
+                // Mirror AE2's ContainerCraftConfirm: only check missing shortage when job.isSimulation()
+                if (isSim && toExtract > 0L) {
+                    long inStorage = querySimulatedStorage(itemMonitor, key, simulatedStorageCache);
+                    if (toExtract > inStorage) {
+                        reportedMissing = toExtract - inStorage;
+                    }
+                }
+                boolean craftableInNetwork = toCraft > 0L || !craftingGrid.getCraftingFor(key, null, 0, this.world)
+                    .isEmpty();
+                reqs.add(new ItemRequirement<>(key, toExtract, toCraft, reportedMissing, craftableInNetwork));
             }
 
-            mergerInputs.add(new JobPlanInput<>(calc.targetAe, job.getByteTotal(), job.isSimulation(), reqs));
+            mergerInputs.add(new JobPlanInput<>(calc.targetAe, job.getByteTotal(), isSim, reqs));
+        }
+
+        if (mergerInputs.isEmpty()) {
+            player.addChatMessage(new ChatComponentTranslation("chat.ae2easycraft.ghost.missing_materials"));
+            return;
         }
 
         // Snapshot free CPUs sorted by storage capacity descending
@@ -307,19 +346,11 @@ public class GhostCraftingSession implements ICraftingRequester {
             cpuOptions.add(new CpuOption(name, cpu.getAvailableStorage(), cpu.getCoProcessors()));
         }
 
-        final Map<IAEItemStack, Long> simulatedStorageCache = new HashMap<>();
-        MergedPlan<IAEItemStack> merged = GhostPlanMerger.merge(mergerInputs, key -> {
-            Long cached = simulatedStorageCache.get(key);
-            if (cached != null) {
-                return cached;
-            }
-            IAEItemStack req = key.copy();
-            req.setStackSize(Long.MAX_VALUE / 4L);
-            IAEItemStack sim = itemMonitor.extractItems(req, Actionable.SIMULATE, this.actionSource);
-            long avail = sim != null ? sim.getStackSize() : 0L;
-            simulatedStorageCache.put(key, avail);
-            return avail;
-        }, cpuSnapshots, Config.queueSequentialWhenSingleCpu);
+        MergedPlan<IAEItemStack> merged = GhostPlanMerger.merge(
+            mergerInputs,
+            key -> querySimulatedStorage(itemMonitor, key, simulatedStorageCache),
+            cpuSnapshots,
+            Config.queueSequentialWhenSingleCpu);
 
         List<PlanEntry> packetEntries = new ArrayList<>(
             merged.getLines()
@@ -431,6 +462,9 @@ public class GhostCraftingSession implements ICraftingRequester {
         this.detached = true;
         cancelPending();
         this.sequentialQueue.clear();
+        this.pendingSequentialJob = null;
+        this.sequentialCpuRetryTicks = 0;
+        this.sequentialSettleTicks = 0;
         if (this.sequentialNextCalc != null) {
             this.sequentialNextCalc.future.cancel(true);
             this.sequentialNextCalc = null;
@@ -441,7 +475,22 @@ public class GhostCraftingSession implements ICraftingRequester {
         return this.planningCalcs.isEmpty() && !this.awaitingConfirm
             && this.activeLinks.isEmpty()
             && this.sequentialQueue.isEmpty()
-            && this.sequentialNextCalc == null;
+            && this.sequentialNextCalc == null
+            && this.pendingSequentialJob == null;
+    }
+
+    private long querySimulatedStorage(IMEMonitor<IAEItemStack> itemMonitor, IAEItemStack key,
+        Map<IAEItemStack, Long> cache) {
+        Long cached = cache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        IAEItemStack req = key.copy();
+        req.setStackSize(Long.MAX_VALUE / 4L);
+        IAEItemStack sim = itemMonitor.extractItems(req, Actionable.SIMULATE, this.actionSource);
+        long avail = sim != null ? sim.getStackSize() : 0L;
+        cache.put(key, avail);
+        return avail;
     }
 
     private void cancelPendingPlanning() {
@@ -452,7 +501,9 @@ public class GhostCraftingSession implements ICraftingRequester {
     }
 
     private void startNextSequentialCalc() {
-        if (this.detached || this.sequentialQueue.isEmpty() || this.sequentialNextCalc != null) {
+        if (this.detached || this.sequentialQueue.isEmpty()
+            || this.sequentialNextCalc != null
+            || this.pendingSequentialJob != null) {
             return;
         }
         IGhostGridContainer ghostContainer = getOpenGhostContainer();
@@ -496,12 +547,6 @@ public class GhostCraftingSession implements ICraftingRequester {
             return;
         }
 
-        ICraftingGrid craftingGrid = this.grid.getCache(ICraftingGrid.class);
-        if (craftingGrid == null) {
-            this.sequentialQueue.clear();
-            return;
-        }
-
         ICraftingJob job;
         try {
             job = doneCalc.future.get();
@@ -516,16 +561,54 @@ public class GhostCraftingSession implements ICraftingRequester {
             return;
         }
 
+        this.pendingSequentialJob = job;
+        this.sequentialCpuRetryTicks = 0;
+        trySubmitPendingSequentialJob();
+    }
+
+    private void trySubmitPendingSequentialJob() {
+        if (this.pendingSequentialJob == null) {
+            return;
+        }
+        EntityPlayerMP player = this.playerRef.get();
+        IGhostGridContainer ghostContainer = getOpenGhostContainer();
+        if (player == null || ghostContainer == null
+            || !ghostContainer.ae2easycraft$isGhostTerminalUsable()
+            || this.grid == null) {
+            this.pendingSequentialJob = null;
+            this.sequentialCpuRetryTicks = 0;
+            this.sequentialQueue.clear();
+            return;
+        }
+
+        ICraftingGrid craftingGrid = this.grid.getCache(ICraftingGrid.class);
+        if (craftingGrid == null) {
+            this.pendingSequentialJob = null;
+            this.sequentialCpuRetryTicks = 0;
+            this.sequentialQueue.clear();
+            return;
+        }
+
         ICraftingCPU targetCpu = null;
         if (this.preferredSequentialCpu != null && !this.preferredSequentialCpu.isBusy()
-            && this.preferredSequentialCpu.getAvailableStorage() >= job.getByteTotal()) {
+            && this.preferredSequentialCpu.getAvailableStorage() >= this.pendingSequentialJob.getByteTotal()) {
             targetCpu = this.preferredSequentialCpu;
         }
 
-        ICraftingLink link = craftingGrid.submitJob(job, this, targetCpu, false, this.actionSource);
+        ICraftingLink link = craftingGrid
+            .submitJob(this.pendingSequentialJob, this, targetCpu, false, this.actionSource);
         if (link != null) {
             this.activeLinks.add(link);
-        } else {
+            this.pendingSequentialJob = null;
+            this.sequentialCpuRetryTicks = 0;
+            return;
+        }
+
+        // Wait up to MAX_SEQUENTIAL_CPU_WAIT_TICKS for the just-finished CPU to flush and become idle
+        this.sequentialCpuRetryTicks++;
+        if (this.sequentialCpuRetryTicks > MAX_SEQUENTIAL_CPU_WAIT_TICKS) {
+            this.pendingSequentialJob = null;
+            this.sequentialCpuRetryTicks = 0;
             player.addChatMessage(new ChatComponentTranslation("chat.ae2easycraft.ghost.no_cpu"));
             this.sequentialQueue.clear();
         }
@@ -559,12 +642,26 @@ public class GhostCraftingSession implements ICraftingRequester {
         }
         int size = Math.min(9, Math.min(matrix.getSizeInventory(), ghosts.length));
         for (int i = 0; i < size; i++) {
-            if (matrix.getStackInSlot(i) == null && ghosts[i] != null
-                && Platform.isSameItemPrecise(ghosts[i], targetStack)) {
+            if (matrix.getStackInSlot(i) == null && ghosts[i] != null && isSameCraftedItem(ghosts[i], targetStack)) {
                 matched.add(i);
             }
         }
         return matched;
+    }
+
+    private static boolean isSameCraftedItem(ItemStack a, ItemStack b) {
+        if (Platform.isSameItemPrecise(a, b)) {
+            return true;
+        }
+        if (a == null || b == null || a.getItem() != b.getItem() || a.getItemDamage() != b.getItemDamage()) {
+            return false;
+        }
+        return hasEmptyOrNoTag(a) && hasEmptyOrNoTag(b);
+    }
+
+    private static boolean hasEmptyOrNoTag(ItemStack stack) {
+        return !stack.hasTagCompound() || stack.getTagCompound()
+            .hasNoTags();
     }
 
     @Override
@@ -652,7 +749,9 @@ public class GhostCraftingSession implements ICraftingRequester {
                 }
             }
             if (!this.detached && !this.sequentialQueue.isEmpty() && this.sequentialNextCalc == null) {
-                startNextSequentialCalc();
+                // Defer 2 ticks so CraftingCPUCluster finishes completeJob() + updateCraftingLogic()
+                // and flushes any leftover intermediate items back into ME storage before we recalculate.
+                this.sequentialSettleTicks = SEQUENTIAL_SETTLE_TICKS;
             }
         }
     }

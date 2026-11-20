@@ -16,6 +16,7 @@ public class ConfigDefaultsTest {
         assertTrue(Config.queueSequentialWhenSingleCpu);
         assertEquals(64, Config.blankRefillTarget);
         assertEquals(1, Config.blankCraftBatchSize);
+        assertEquals(12, Config.exportDelayTicks);
         assertEquals(Config.ExportStrategy.LOAD_BALANCE, Config.exportStrategy);
         assertEquals(Config.DuplicatePolicy.WARN, Config.exportDuplicatePolicy);
     }

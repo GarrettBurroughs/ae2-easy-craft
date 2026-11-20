@@ -9,8 +9,10 @@ import java.util.Map;
 
 /**
  * Pure multi-job crafting plan combiner for Feature F2's unified confirmation screen.
- * Sums raw-material extractions across all ghost jobs to detect shared-resource contention
- * and determines parallel vs sequential CPU scheduling feasibility.
+ * Mirrors AE2's native {@code ContainerCraftConfirm} semantics for single/nested jobs
+ * (never flagging virtual intermediate reuse or reusable catalysts as missing when AE2
+ * already verified {@code !job.isSimulation()}), while still detecting genuine cross-job
+ * raw-material contention across multiple concurrent ghost jobs.
  */
 public final class GhostPlanMerger {
 
@@ -25,12 +27,18 @@ public final class GhostPlanMerger {
         private final long toExtract;
         private final long toCraft;
         private final long reportedMissing;
+        private final boolean craftable;
 
         public ItemRequirement(K key, long toExtract, long toCraft, long reportedMissing) {
+            this(key, toExtract, toCraft, reportedMissing, false);
+        }
+
+        public ItemRequirement(K key, long toExtract, long toCraft, long reportedMissing, boolean craftable) {
             this.key = key;
             this.toExtract = Math.max(0L, toExtract);
             this.toCraft = Math.max(0L, toCraft);
             this.reportedMissing = Math.max(0L, reportedMissing);
+            this.craftable = craftable;
         }
 
         public K getKey() {
@@ -47,6 +55,10 @@ public final class GhostPlanMerger {
 
         public long getReportedMissing() {
             return reportedMissing;
+        }
+
+        public boolean isCraftable() {
+            return craftable;
         }
     }
 
@@ -209,9 +221,15 @@ public final class GhostPlanMerger {
 
     private static final class Accumulator {
 
-        long toExtract;
-        long toCraft;
+        long totalExtract;
+        long totalCraft;
         long reportedMissing;
+        // Tracks pure raw-material extractions across jobs (excluding crafted intermediates
+        // where AE2's CraftingTreeNode.used includes virtual surplus from sub-crafts).
+        long rawOnlyExtractSum;
+        int rawOnlyJobCount;
+        boolean anySimulationUsed;
+        boolean craftableInNetwork;
     }
 
     private GhostPlanMerger() {}
@@ -223,6 +241,7 @@ public final class GhostPlanMerger {
         }
 
         Map<K, Accumulator> merged = new LinkedHashMap<>();
+        Map<K, Long> storageCache = new LinkedHashMap<>();
         long totalBytes = 0L;
         long maxJobBytes = 0L;
         boolean anySimulationFailed = false;
@@ -245,14 +264,36 @@ public final class GhostPlanMerger {
                 if (req == null || req.getKey() == null) {
                     continue;
                 }
-                Accumulator acc = merged.get(req.getKey());
+                K key = req.getKey();
+                long inStorage = lookupStorage(key, storageLookup, storageCache);
+
+                Accumulator acc = merged.get(key);
                 if (acc == null) {
                     acc = new Accumulator();
-                    merged.put(req.getKey(), acc);
+                    merged.put(key, acc);
                 }
-                acc.toExtract += req.getToExtract();
-                acc.toCraft += req.getToCraft();
+
+                acc.totalExtract += req.getToExtract();
+                acc.totalCraft += req.getToCraft();
                 acc.reportedMissing += req.getReportedMissing();
+                if (req.isCraftable()) {
+                    acc.craftableInNetwork = true;
+                }
+
+                if (job.isSimulationIncomplete()) {
+                    acc.anySimulationUsed = true;
+                    // For a failed simulation job, compute per-job shortage directly against storage
+                    // (matching AE2's ContainerCraftConfirm) if not already provided in reportedMissing.
+                    if (req.getReportedMissing() <= 0L && req.getToExtract() > inStorage && req.getToCraft() == 0L) {
+                        acc.reportedMissing += (req.getToExtract() - inStorage);
+                    }
+                } else if (req.getToCraft() == 0L && req.getToExtract() > 0L) {
+                    // For a valid (!isSimulation) job, AE2 already proved this single job fits in storage.
+                    // Clamp single-job demand to inStorage so reusable catalysts/tools used multiple times
+                    // inside one nested job never falsely exceed real storage.
+                    acc.rawOnlyExtractSum += Math.min(req.getToExtract(), inStorage);
+                    acc.rawOnlyJobCount++;
+                }
             }
         }
 
@@ -262,15 +303,37 @@ public final class GhostPlanMerger {
         for (Map.Entry<K, Accumulator> entry : merged.entrySet()) {
             K key = entry.getKey();
             Accumulator acc = entry.getValue();
-            long inStorage = storageLookup != null ? Math.max(0L, storageLookup.getAvailableInStorage(key)) : 0L;
-            long available = Math.min(acc.toExtract, inStorage);
-            long contentionShortage = Math.max(0L, acc.toExtract - inStorage);
-            long missing = Math.max(acc.reportedMissing, contentionShortage);
+            long inStorage = lookupStorage(key, storageLookup, storageCache);
+
+            long missing = acc.reportedMissing;
+            long toCraft = acc.totalCraft;
+            // Only check cross-job raw-material contention when 2+ separate jobs demand the same
+            // uncrafted item from ME storage. Never flag crafted intermediates (totalCraft > 0)
+            // because AE2's CraftingTreeNode.used counts virtual surplus reused inside nested trees.
+            if (acc.totalCraft == 0L && acc.rawOnlyJobCount > 1) {
+                long contentionShortage = Math.max(0L, acc.rawOnlyExtractSum - inStorage);
+                if (contentionShortage > 0L) {
+                    if (acc.craftableInNetwork) {
+                        // Two jobs each planned to use the same leftover craftable stock in storage;
+                        // when executed, the second job will automatically recalculate and craft more.
+                        toCraft += contentionShortage;
+                    } else {
+                        missing = Math.max(missing, contentionShortage);
+                    }
+                }
+            } else if (acc.anySimulationUsed && acc.totalCraft > 0L && missing == 0L && acc.totalExtract > inStorage) {
+                // If an incomplete simulation also tried to extract an item beyond storage, surface it
+                // only when simulation failed.
+                long simShortage = Math.max(0L, acc.totalExtract - inStorage);
+                missing = Math.max(missing, simShortage);
+            }
+
+            long available = Math.min(acc.totalExtract, inStorage);
 
             if (missing > 0L) {
                 hasMissing = true;
             }
-            lines.add(new MergedItemLine<>(key, available, acc.toCraft, missing));
+            lines.add(new MergedItemLine<>(key, available, toCraft, missing));
         }
 
         // Sort lines with missing items first so shortages immediately stand out in confirmation GUI
@@ -321,6 +384,16 @@ public final class GhostPlanMerger {
             requiresSequential,
             hasEnoughCpu,
             canStart);
+    }
+
+    private static <K> long lookupStorage(K key, StorageLookup<K> storageLookup, Map<K, Long> cache) {
+        Long cached = cache.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        long val = storageLookup != null ? Math.max(0L, storageLookup.getAvailableInStorage(key)) : 0L;
+        cache.put(key, val);
+        return val;
     }
 
     private static boolean canAssignParallel(List<Long> jobBytes, List<Long> freeCpuBytes) {

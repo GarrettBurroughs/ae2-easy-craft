@@ -2,6 +2,8 @@ package com.ae2easycraft.bridge;
 
 import net.minecraft.item.ItemStack;
 
+import com.ae2easycraft.pattern.BlankFillMode;
+
 import appeng.container.slot.SlotRestrictedInput;
 
 /**
@@ -15,7 +17,7 @@ public interface IPatternTerminalContainer {
 
     SlotRestrictedInput ae2easycraft$getPatternSlotOUT();
 
-    boolean ae2easycraft$isAutoFillBlankClient();
+    BlankFillMode ae2easycraft$getBlankFillModeClient();
 
     boolean ae2easycraft$isAutoExportPatternClient();
 
@@ -23,6 +25,6 @@ public interface IPatternTerminalContainer {
 
     boolean ae2easycraft$isBlankCraftableClient();
 
-    void ae2easycraft$applySyncedOptions(boolean autoFillBlank, boolean autoExportPattern, boolean blankCraftInFlight,
-        boolean blankCraftable);
+    void ae2easycraft$applySyncedOptions(BlankFillMode blankFillMode, boolean autoExportPattern,
+        boolean blankCraftInFlight, boolean blankCraftable);
 }

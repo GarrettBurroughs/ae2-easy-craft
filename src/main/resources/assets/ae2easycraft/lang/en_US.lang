@@ -1,6 +1,7 @@
 # AE2 Easy Craft Localization (en_US)
 gui.ae2easycraft.auto_fill.title=Auto-Fill Blank Patterns
-gui.ae2easycraft.auto_fill.on=Enabled (Refill to %d, craft %d when empty)
+gui.ae2easycraft.auto_fill.storage_only=Fill from Storage (Refill up to %d)
+gui.ae2easycraft.auto_fill.storage_and_craft=Fill from Storage + Craft (Refill to %d, craft %d when empty)
 gui.ae2easycraft.auto_fill.off=Disabled
 gui.ae2easycraft.auto_fill.crafting=Blank Pattern autocraft in progress...
 gui.ae2easycraft.auto_fill.not_craftable=Storage empty (no Blank Pattern recipe)

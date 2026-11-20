@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.ae2easycraft.bridge.IPatternTerminalSettings;
+import com.ae2easycraft.pattern.BlankFillMode;
 import com.ae2easycraft.pattern.BlankPatternRefillService;
 import com.google.common.collect.ImmutableSet;
 
@@ -34,7 +35,7 @@ public abstract class MixinPartPatternTerminal implements IPatternTerminalSettin
     private AppEngInternalInventory pattern;
 
     @Unique
-    private boolean ae2easycraft$autoFillBlank;
+    private BlankFillMode ae2easycraft$blankFillMode = BlankFillMode.DISABLED;
 
     @Unique
     private boolean ae2easycraft$autoExportPattern;
@@ -54,7 +55,14 @@ public abstract class MixinPartPatternTerminal implements IPatternTerminalSettin
     private void ae2easycraft$onReadFromNBT(NBTTagCompound data, CallbackInfo ci) {
         if (data != null && data.hasKey(AE2EASYCRAFT_NBT_KEY)) {
             NBTTagCompound tag = data.getCompoundTag(AE2EASYCRAFT_NBT_KEY);
-            this.ae2easycraft$autoFillBlank = tag.getBoolean("autoFillBlank");
+            if (tag.hasKey("blankFillMode")) {
+                this.ae2easycraft$blankFillMode = BlankFillMode.fromOrdinal(tag.getByte("blankFillMode"));
+            } else if (tag.getBoolean("autoFillBlank")) {
+                // Save-safe migration from earlier 2-state boolean toggle
+                this.ae2easycraft$blankFillMode = BlankFillMode.STORAGE_AND_CRAFT;
+            } else {
+                this.ae2easycraft$blankFillMode = BlankFillMode.DISABLED;
+            }
             this.ae2easycraft$autoExportPattern = tag.getBoolean("autoExportPattern");
             if (this.ae2easycraft$blankTracker != null) {
                 this.ae2easycraft$blankTracker.readFromNBT(tag);
@@ -66,7 +74,10 @@ public abstract class MixinPartPatternTerminal implements IPatternTerminalSettin
     private void ae2easycraft$onWriteToNBT(NBTTagCompound data, CallbackInfo ci) {
         if (data != null) {
             NBTTagCompound tag = new NBTTagCompound();
-            tag.setBoolean("autoFillBlank", this.ae2easycraft$autoFillBlank);
+            BlankFillMode mode = this.ae2easycraft$blankFillMode != null ? this.ae2easycraft$blankFillMode
+                : BlankFillMode.DISABLED;
+            tag.setByte("blankFillMode", (byte) mode.ordinal());
+            tag.setBoolean("autoFillBlank", mode.isEnabled());
             tag.setBoolean("autoExportPattern", this.ae2easycraft$autoExportPattern);
             if (this.ae2easycraft$blankTracker != null) {
                 this.ae2easycraft$blankTracker.writeToNBT(tag);
@@ -76,13 +87,13 @@ public abstract class MixinPartPatternTerminal implements IPatternTerminalSettin
     }
 
     @Override
-    public boolean ae2easycraft$isAutoFillBlank() {
-        return this.ae2easycraft$autoFillBlank;
+    public BlankFillMode ae2easycraft$getBlankFillMode() {
+        return this.ae2easycraft$blankFillMode != null ? this.ae2easycraft$blankFillMode : BlankFillMode.DISABLED;
     }
 
     @Override
-    public void ae2easycraft$setAutoFillBlank(boolean enabled) {
-        this.ae2easycraft$autoFillBlank = enabled;
+    public void ae2easycraft$setBlankFillMode(BlankFillMode mode) {
+        this.ae2easycraft$blankFillMode = mode != null ? mode : BlankFillMode.DISABLED;
     }
 
     @Override

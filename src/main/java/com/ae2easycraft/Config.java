@@ -36,6 +36,7 @@ public final class Config {
     public static ExportStrategy exportStrategy = ExportStrategy.LOAD_BALANCE;
     public static DuplicatePolicy exportDuplicatePolicy = DuplicatePolicy.WARN;
     public static boolean skipHiddenInterfaces = false;
+    public static int exportDelayTicks = 12;
 
     // F2: Crafting Terminal & WCT Ghost Grid & Confirmation Craft
     public static boolean queueSequentialWhenSingleCpu = true;
@@ -111,6 +112,15 @@ public final class Config {
             CATEGORY_PATTERN_TERMINAL,
             skipHiddenInterfaces,
             "Skip ME Interfaces configured to be hidden from the ME Interface Terminal when auto-exporting patterns.");
+
+        exportDelayTicks = cfg.getInt(
+            "exportDelayTicks",
+            CATEGORY_PATTERN_TERMINAL,
+            exportDelayTicks,
+            0,
+            60,
+            "Delay in server ticks (20 ticks = 1 second) before auto-exporting a newly encoded crafting pattern "
+                + "so the pattern briefly appears in the output slot (0 = instant).");
 
         queueSequentialWhenSingleCpu = cfg.getBoolean(
             "queueSequentialWhenSingleCpu",

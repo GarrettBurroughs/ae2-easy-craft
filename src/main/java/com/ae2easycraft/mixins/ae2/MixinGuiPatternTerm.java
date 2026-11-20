@@ -96,19 +96,31 @@ public abstract class MixinGuiPatternTerm extends GuiMEMonitorable {
         IPatternTerminalContainer bridge = (IPatternTerminalContainer) this.container;
 
         if (this.ae2easycraft$autoFillBtn != null) {
-            boolean on = bridge.ae2easycraft$isAutoFillBlankClient();
+            com.ae2easycraft.pattern.BlankFillMode mode = bridge.ae2easycraft$getBlankFillModeClient();
             boolean inFlight = bridge.ae2easycraft$isBlankCraftInFlightClient();
             boolean craftable = bridge.ae2easycraft$isBlankCraftableClient();
 
-            this.ae2easycraft$autoFillBtn.setToggled(on);
-            this.ae2easycraft$autoFillBtn.setIcon(on ? 16 : 0, 16);
+            this.ae2easycraft$autoFillBtn.setToggled(mode.isEnabled());
+            if (mode == com.ae2easycraft.pattern.BlankFillMode.STORAGE_AND_CRAFT) {
+                // Row 2, Col 2 (32, 32): cyan pattern with golden autocraft badge
+                this.ae2easycraft$autoFillBtn.setIcon(32, 32);
+            } else if (mode == com.ae2easycraft.pattern.BlankFillMode.STORAGE_ONLY) {
+                // Row 1, Col 1 (16, 16): cyan storage-fill pattern icon
+                this.ae2easycraft$autoFillBtn.setIcon(16, 16);
+            } else {
+                // Row 1, Col 0 (0, 16): disabled gray pattern icon
+                this.ae2easycraft$autoFillBtn.setIcon(0, 16);
+            }
 
             StringBuilder tip = new StringBuilder();
             tip.append(I18n.format("gui.ae2easycraft.auto_fill.title"))
                 .append('\n');
-            if (on) {
+            if (mode == com.ae2easycraft.pattern.BlankFillMode.STORAGE_AND_CRAFT) {
                 tip.append(
-                    I18n.format("gui.ae2easycraft.auto_fill.on", Config.blankRefillTarget, Config.blankCraftBatchSize));
+                    I18n.format(
+                        "gui.ae2easycraft.auto_fill.storage_and_craft",
+                        Config.blankRefillTarget,
+                        Config.blankCraftBatchSize));
                 if (inFlight) {
                     tip.append('\n')
                         .append(I18n.format("gui.ae2easycraft.auto_fill.crafting"));
@@ -116,6 +128,8 @@ public abstract class MixinGuiPatternTerm extends GuiMEMonitorable {
                     tip.append('\n')
                         .append(I18n.format("gui.ae2easycraft.auto_fill.not_craftable"));
                 }
+            } else if (mode == com.ae2easycraft.pattern.BlankFillMode.STORAGE_ONLY) {
+                tip.append(I18n.format("gui.ae2easycraft.auto_fill.storage_only", Config.blankRefillTarget));
             } else {
                 tip.append(I18n.format("gui.ae2easycraft.auto_fill.off"));
             }

@@ -1,5 +1,7 @@
 package com.ae2easycraft.bridge;
 
+import com.ae2easycraft.pattern.BlankFillMode;
+
 import appeng.helpers.MultiCraftingTracker;
 import appeng.tile.inventory.AppEngInternalInventory;
 
@@ -8,9 +10,9 @@ import appeng.tile.inventory.AppEngInternalInventory;
  */
 public interface IPatternTerminalSettings {
 
-    boolean ae2easycraft$isAutoFillBlank();
+    BlankFillMode ae2easycraft$getBlankFillMode();
 
-    void ae2easycraft$setAutoFillBlank(boolean enabled);
+    void ae2easycraft$setBlankFillMode(BlankFillMode mode);
 
     boolean ae2easycraft$isAutoExportPattern();
 

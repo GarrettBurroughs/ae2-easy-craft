@@ -45,7 +45,7 @@ public class ClientProxy extends CommonProxy {
         if (player != null && player.openContainer instanceof IPatternTerminalContainer
             && player.openContainer.windowId == message.getWindowId()) {
             ((IPatternTerminalContainer) player.openContainer).ae2easycraft$applySyncedOptions(
-                message.isAutoFillBlank(),
+                message.getBlankFillMode(),
                 message.isAutoExportPattern(),
                 message.isBlankCraftInFlight(),
                 message.isBlankCraftable());
