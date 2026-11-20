@@ -7,18 +7,22 @@ Quality-of-life addon mod for **Applied Energistics 2 (`rv3-beta-6`)** targeting
 - **Crafting Terminal & WCT Ghost Grid + Confirmation Craft (F2):** Shift-clicking an NEI recipe fills missing-but-craftable slots with translucent ghost items. Clicking the in-GUI craft button computes combined crafting plans asynchronously and opens an AE2-styled confirmation modal (`GuiGhostCraftConfirm`) showing total bytes, available/to-craft/missing breakdown (including cross-job shared-material contention), CPU selector, and sequential CPU queueing. Crafted items inject directly into the open 3x3 grid and safely deposit into ME storage if the terminal closes or goes out of wireless range.
 - **Pattern Terminal Auto-Fill Blank Patterns Toggle (F3):** Persistent NBT toggle button on the ME Pattern Terminal that refills blank patterns from ME storage up to **64**, and autocrafts **1 at a time** (via AE2's `ICraftingRequester` + `MultiCraftingTracker`) when storage is empty and the blank slot runs out.
 - **Pattern Terminal Auto-Export Toggle (F4):** Persistent NBT toggle button on the ME Pattern Terminal that automatically exports newly encoded **crafting** patterns (never processing patterns) to an active ME Interface (`TileInterface` or `PartInterface`) adjacent to a Molecular Assembler, **load-balancing** across interfaces by adjacent assembler count and fewest used slots.
+- **Generic Non-Crafting (Processing) NEI Pattern Population (F5):** Enables NEI's `[?]` button on all non-crafting machine recipe tabs (Thermal Expansion Induction Smelter / Pulverizer / Redstone Furnace, Ender IO Alloy Smelter, AE2 Inscriber, vanilla Furnace, etc.) when the ME Pattern Terminal is open. Clicking `[?]` auto-switches to Processing Mode, merges duplicate inputs, preserves exact input/output stack sizes, and applies F1's Stored -> Craftable -> Fallback OreDict priority.
 
 ## Configuration (`config/ae2easycraft.cfg`)
 - `pattern_terminal.allowUncraftableFallback` (default: `true`)
+- `pattern_terminal.enableProcessingNeiTransfer` (default: `true`)
+- `pattern_terminal.autoSwitchToProcessingMode` (default: `true`)
+- `pattern_terminal.mergeDuplicateProcessingInputs` (default: `true`)
 - `pattern_terminal.blankRefillTarget` (default: `64`)
 - `pattern_terminal.blankCraftBatchSize` (default: `1`)
 - `pattern_terminal.exportStrategy` (`LOAD_BALANCE` | `FIRST_FIT`, default: `LOAD_BALANCE`)
 - `pattern_terminal.exportDuplicatePolicy` (`WARN` | `ALLOW` | `BLOCK`, default: `WARN`)
 - `crafting_terminal.queueSequentialWhenSingleCpu` (default: `true`)
-- `crafting_terminal.ghostOverlayColor` (default: `0x4438A8FF`)
+- `crafting_terminal.ghostOverlayColor` (default: `0x5540B0FF`)
 
 ## Build & Verification
-- `./gradlew test` — Run fast Tier 1 pure-Java unit tests (25 tests across 7 suites).
+- `./gradlew test` — Run fast Tier 1 pure-Java unit tests (30 tests across 8 suites).
 - `./gradlew spotlessApply check build` — Format, lint (Checkstyle), test, compile, reobfuscate, and produce release jar in `build/libs/`.
 - `./gradlew runServer -PauditMixins=true` — Boot headless Forge 1.7.10 server with UniMixins + PO2's AE2/WCT/NEI stack and run `MixinEnvironment.audit()`.
 - `./gradlew runClient` — Boot minimal dev client sandbox on a local desktop.

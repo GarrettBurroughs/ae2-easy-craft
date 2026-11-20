@@ -23,13 +23,15 @@ public class LateMixinLoader implements ILateMixinLoader {
         List<String> mixins = new ArrayList<>();
         boolean ae2Loaded = loadedMods.contains("appliedenergistics2");
         boolean wctLoaded = loadedMods.contains("ae2wct");
+        boolean neiLoaded = loadedMods.contains("NotEnoughItems");
         boolean isClient = FMLLaunchHandler.side()
             .isClient();
 
         AE2EasyCraftMod.LOG.info(
-            "LateMixinLoader discovering mixins (appliedenergistics2={}, ae2wct={}, client={})",
+            "LateMixinLoader discovering mixins (appliedenergistics2={}, ae2wct={}, NotEnoughItems={}, client={})",
             ae2Loaded,
             wctLoaded,
+            neiLoaded,
             isClient);
 
         if (ae2Loaded) {
@@ -53,6 +55,10 @@ public class LateMixinLoader implements ILateMixinLoader {
             if (isClient) {
                 mixins.add("wct.MixinGuiWirelessCraftingTerminal");
             }
+        }
+
+        if (ae2Loaded && neiLoaded && isClient) {
+            mixins.add("nei.MixinGuiRecipe");
         }
 
         return mixins;

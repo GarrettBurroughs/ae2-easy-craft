@@ -10,6 +10,9 @@ public class ConfigDefaultsTest {
     @Test
     public void confirmedDesignDefaultsMatchSpecification() {
         assertTrue(Config.allowUncraftableFallback);
+        assertTrue(Config.enableProcessingNeiTransfer);
+        assertTrue(Config.autoSwitchToProcessingMode);
+        assertTrue(Config.mergeDuplicateProcessingInputs);
         assertTrue(Config.queueSequentialWhenSingleCpu);
         assertEquals(64, Config.blankRefillTarget);
         assertEquals(1, Config.blankCraftBatchSize);

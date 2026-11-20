@@ -47,6 +47,13 @@ public final class NetworkHandler {
             PacketConfirmGhostCraft.class,
             nextId(),
             Side.SERVER);
+
+        // Feature F5: Non-crafting (processing) NEI recipe transfer to Pattern Terminal
+        CHANNEL.registerMessage(
+            PacketNEIProcessingRecipe.Handler.class,
+            PacketNEIProcessingRecipe.class,
+            nextId(),
+            Side.SERVER);
     }
 
     public static int nextId() {

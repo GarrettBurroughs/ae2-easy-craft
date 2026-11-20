@@ -18,6 +18,7 @@ gui.ae2easycraft.ghost_craft.confirm.sequential=Queued sequentially across avail
 gui.ae2easycraft.ghost_craft.confirm.sequential_badge=[Sequential]
 gui.ae2easycraft.ghost_craft.confirm.missing_header=Missing Materials
 gui.ae2easycraft.ghost_craft.confirm.no_cpu_header=No Suitable CPU
+gui.ae2easycraft.nei.populate_processing=Populate Processing Pattern (AE2 Easy Craft)
 chat.ae2easycraft.export.no_interface=No active Molecular Assembler ME Interface with an empty pattern slot was found.
 chat.ae2easycraft.export.duplicate_warn=Warning: A crafting pattern for %s already exists on this ME network.
 chat.ae2easycraft.export.duplicate_blocked=Skipped auto-export: A crafting pattern for %s already exists on this ME network.

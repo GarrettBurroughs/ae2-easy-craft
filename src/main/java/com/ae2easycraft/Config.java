@@ -23,6 +23,11 @@ public final class Config {
     // F1: Pattern Terminal NEI shift-click
     public static boolean allowUncraftableFallback = true;
 
+    // F5: Pattern Terminal non-crafting (processing) NEI recipe transfer
+    public static boolean enableProcessingNeiTransfer = true;
+    public static boolean autoSwitchToProcessingMode = true;
+    public static boolean mergeDuplicateProcessingInputs = true;
+
     // F3: Pattern Terminal Blank Pattern Auto-Fill
     public static int blankRefillTarget = 64;
     public static int blankCraftBatchSize = 1;
@@ -47,6 +52,26 @@ public final class Config {
             allowUncraftableFallback,
             "When shift-clicking an NEI recipe into the Pattern Terminal, fall back to the first NEI candidate "
                 + "if no candidate is stored or craftable in the ME network.");
+
+        enableProcessingNeiTransfer = cfg.getBoolean(
+            "enableProcessingNeiTransfer",
+            CATEGORY_PATTERN_TERMINAL,
+            enableProcessingNeiTransfer,
+            "Enable NEI [?] population of non-crafting machine recipes (e.g. Induction Smelter, Furnace, Inscriber) "
+                + "into the Pattern Terminal's Processing Mode.");
+
+        autoSwitchToProcessingMode = cfg.getBoolean(
+            "autoSwitchToProcessingMode",
+            CATEGORY_PATTERN_TERMINAL,
+            autoSwitchToProcessingMode,
+            "Automatically switch the Pattern Terminal from Crafting Mode to Processing Mode when transferring "
+                + "a non-crafting NEI machine recipe.");
+
+        mergeDuplicateProcessingInputs = cfg.getBoolean(
+            "mergeDuplicateProcessingInputs",
+            CATEGORY_PATTERN_TERMINAL,
+            mergeDuplicateProcessingInputs,
+            "Merge identical input ingredients into stacked slots when populating processing patterns from NEI.");
 
         blankRefillTarget = cfg.getInt(
             "blankRefillTarget",
