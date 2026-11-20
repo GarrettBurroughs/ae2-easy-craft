@@ -42,6 +42,7 @@ public class LateMixinLoader implements ILateMixinLoader {
             mixins.add("ae2.MixinContainerMEMonitorable");
             mixins.add("ae2.MixinContainerCraftingTerm");
             if (isClient) {
+                mixins.add("ae2.MixinAEBaseGui");
                 mixins.add("ae2.MixinGuiPatternTerm");
                 mixins.add("ae2.MixinGuiMEMonitorable");
                 mixins.add("ae2.MixinGuiCraftingTerm");

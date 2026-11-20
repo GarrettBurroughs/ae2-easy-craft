@@ -13,11 +13,13 @@ import net.minecraft.item.ItemStack;
 import net.p455w0rd.wirelesscraftingterminal.client.gui.GuiWirelessCraftingTerminal;
 import net.p455w0rd.wirelesscraftingterminal.common.container.slot.SlotCraftingMatrix;
 
+import org.lwjgl.input.Mouse;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import com.ae2easycraft.bridge.IGhostGridContainer;
@@ -40,6 +42,9 @@ public abstract class MixinGuiWirelessCraftingTerminal extends GuiContainer impl
     private GuiImgButton clearBtn;
 
     @Shadow(remap = false)
+    private net.p455w0rd.wirelesscraftingterminal.client.gui.widgets.GuiScrollbar scrollBar;
+
+    @Shadow(remap = false)
     public abstract void drawTooltip(int x, int y, int forceWidth, String message);
 
     @Unique
@@ -48,17 +53,55 @@ public abstract class MixinGuiWirelessCraftingTerminal extends GuiContainer impl
     @Unique
     private boolean ae2easycraft$suppressContainerClose;
 
+    @Unique
+    private boolean ae2easycraft$scrollbarClickArmed;
+
     protected MixinGuiWirelessCraftingTerminal(Container container) {
         super(container);
     }
 
     @Inject(method = "initGui", at = @At("TAIL"))
     private void ae2easycraft$onWctInitGui(CallbackInfo ci) {
+        this.ae2easycraft$scrollbarClickArmed = false;
         int btnX = this.guiLeft + 148;
         int btnY = this.guiTop + this.ySize - 160;
         this.ae2easycraft$ghostCraftBtn = new GuiIconButton(BTN_WCT_GHOST_CRAFT_ID, btnX, btnY, 0, 32);
         this.ae2easycraft$ghostCraftBtn.visible = false;
         this.buttonList.add(this.ae2easycraft$ghostCraftBtn);
+    }
+
+    @Inject(method = "mouseClicked", at = @At("HEAD"))
+    private void ae2easycraft$armWctScrollbarOnClick(int xCoord, int yCoord, int btn, CallbackInfo ci) {
+        if (btn == 0 && this.scrollBar != null) {
+            int relX = xCoord - this.guiLeft;
+            int relY = yCoord - this.guiTop;
+            if (relX > this.scrollBar.getLeft() && relX <= this.scrollBar.getLeft() + this.scrollBar.getWidth()
+                && relY > this.scrollBar.getTop()
+                && relY <= this.scrollBar.getTop() + this.scrollBar.getHeight()) {
+                this.ae2easycraft$scrollbarClickArmed = true;
+            }
+        }
+    }
+
+    @Inject(method = "drawScreen", at = @At("HEAD"))
+    private void ae2easycraft$disarmWctScrollbarOnRelease(int mouseX, int mouseY, float partialTicks, CallbackInfo ci) {
+        if (this.ae2easycraft$scrollbarClickArmed && !Mouse.isButtonDown(0)) {
+            this.ae2easycraft$scrollbarClickArmed = false;
+        }
+    }
+
+    @Redirect(
+        method = "drawScreen",
+        at = @At(
+            value = "INVOKE",
+            target = "Lnet/p455w0rd/wirelesscraftingterminal/client/gui/widgets/GuiScrollbar;click(Lnet/minecraft/client/gui/inventory/GuiContainer;II)V",
+            remap = false))
+    private void ae2easycraft$guardWctScrollbarClick(
+        net.p455w0rd.wirelesscraftingterminal.client.gui.widgets.GuiScrollbar scrollBar, GuiContainer gui, int x,
+        int y) {
+        if (this.ae2easycraft$scrollbarClickArmed) {
+            scrollBar.click(gui, x, y);
+        }
     }
 
     @Inject(method = "drawFG", at = @At("TAIL"), remap = false)

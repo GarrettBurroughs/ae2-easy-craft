@@ -96,8 +96,37 @@ public abstract class MixinGuiRecipe extends GuiContainer {
         }
     }
 
-    @Inject(method = "handleTooltip", at = @At("TAIL"), remap = false)
-    private void ae2easycraft$addProcessingOverlayTooltip(GuiContainer gui, int mouseX, int mouseY,
+    @Inject(method = "mouseClicked", at = @At("HEAD"), cancellable = true, remap = true)
+    private void ae2easycraft$prioritizeProcessingOverlayClick(int mouseX, int mouseY, int button, CallbackInfo ci) {
+        if (button != 0 || !Config.enableProcessingNeiTransfer || !ae2easycraft$isPatternTermEligible()) {
+            return;
+        }
+        IRecipeHandler handler = ae2easycraft$getCurrentHandler();
+        if (handler == null || ae2easycraft$isCraftingHandler(handler)) {
+            return;
+        }
+
+        int perPage = handler.recipiesPerPage();
+        int baseIdx = this.page * perPage;
+
+        if (ae2easycraft$isHoveringClickableButton(this.overlay1, mouseX, mouseY)) {
+            if (ae2easycraft$transferProcessingRecipe(handler, baseIdx)) {
+                this.overlay1.func_146113_a(this.mc.getSoundHandler());
+                ci.cancel();
+            }
+            return;
+        }
+
+        if (perPage == 2 && ae2easycraft$isHoveringClickableButton(this.overlay2, mouseX, mouseY)) {
+            if (ae2easycraft$transferProcessingRecipe(handler, baseIdx + 1)) {
+                this.overlay2.func_146113_a(this.mc.getSoundHandler());
+                ci.cancel();
+            }
+        }
+    }
+
+    @Inject(method = "handleTooltip", at = @At("HEAD"), cancellable = true, remap = false)
+    private void ae2easycraft$prioritizeProcessingOverlayTooltip(GuiContainer gui, int mouseX, int mouseY,
         List<String> currenttip, CallbackInfoReturnable<List<String>> cir) {
         if (currenttip == null || !Config.enableProcessingNeiTransfer || !ae2easycraft$isPatternTermEligible()) {
             return;
@@ -108,7 +137,9 @@ public abstract class MixinGuiRecipe extends GuiContainer {
         }
         if (ae2easycraft$isHoveringVisibleButton(this.overlay1, mouseX, mouseY)
             || ae2easycraft$isHoveringVisibleButton(this.overlay2, mouseX, mouseY)) {
+            currenttip.clear();
             currenttip.add(EnumChatFormatting.AQUA + I18n.format("gui.ae2easycraft.nei.populate_processing"));
+            cir.setReturnValue(currenttip);
         }
     }
 
@@ -121,6 +152,11 @@ public abstract class MixinGuiRecipe extends GuiContainer {
             && mouseY < btn.yPosition + btn.height;
     }
 
+    @Unique
+    private boolean ae2easycraft$isHoveringClickableButton(GuiButton btn, int mouseX, int mouseY) {
+        return btn != null && btn.enabled && ae2easycraft$isHoveringVisibleButton(btn, mouseX, mouseY);
+    }
+
     @Inject(method = "overlayRecipe", at = @At("HEAD"), cancellable = true, remap = false)
     private void ae2easycraft$handleProcessingOverlay(int recipeIndex, CallbackInfo ci) {
         if (!Config.enableProcessingNeiTransfer || !ae2easycraft$isPatternTermEligible()) {
@@ -130,22 +166,31 @@ public abstract class MixinGuiRecipe extends GuiContainer {
         if (handler == null || ae2easycraft$isCraftingHandler(handler)) {
             return;
         }
+        if (ae2easycraft$transferProcessingRecipe(handler, recipeIndex)) {
+            ci.cancel();
+        }
+    }
 
+    @Unique
+    private boolean ae2easycraft$transferProcessingRecipe(IRecipeHandler handler, int recipeIndex) {
+        if (recipeIndex < 0 || recipeIndex >= handler.numRecipes()) {
+            return false;
+        }
         List<ItemStack[]> inputs = ae2easycraft$extractInputs(handler, recipeIndex);
         List<ItemStack> outputs = ae2easycraft$extractOutputs(handler, recipeIndex);
         if (inputs.isEmpty() || outputs.isEmpty()) {
-            return;
+            return false;
         }
 
         if (this.firstGui.inventorySlots == null) {
-            return;
+            return false;
         }
 
         int windowId = this.firstGui.inventorySlots.windowId;
         this.mc.displayGuiScreen(this.firstGui);
         NetworkHandler.CHANNEL
             .sendToServer(new PacketNEIProcessingRecipe(windowId, Config.autoSwitchToProcessingMode, inputs, outputs));
-        ci.cancel();
+        return true;
     }
 
     @Unique
