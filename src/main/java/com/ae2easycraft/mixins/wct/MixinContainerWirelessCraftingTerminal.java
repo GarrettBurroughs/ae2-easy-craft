@@ -5,9 +5,11 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import net.minecraft.inventory.Container;
 import net.minecraft.inventory.IInventory;
 import net.minecraft.item.ItemStack;
+import net.p455w0rd.wirelesscraftingterminal.api.networking.security.WCTPlayerSource;
 import net.p455w0rd.wirelesscraftingterminal.common.container.ContainerWirelessCraftingTerminal;
 import net.p455w0rd.wirelesscraftingterminal.common.inventory.WCTInventoryCrafting;
 import net.p455w0rd.wirelesscraftingterminal.helpers.WirelessTerminalGuiObject;
+import net.p455w0rd.wirelesscraftingterminal.reference.Reference;
 
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
@@ -48,6 +50,9 @@ public abstract class MixinContainerWirelessCraftingTerminal extends Container i
 
     @Shadow(remap = false)
     public abstract boolean isValidContainer();
+
+    @Shadow(remap = false)
+    public abstract boolean isBoosterInstalled();
 
     @Shadow(remap = false)
     protected abstract boolean isInRange();
@@ -138,11 +143,11 @@ public abstract class MixinContainerWirelessCraftingTerminal extends Container i
 
     @Override
     public IGrid ae2easycraft$getGhostTargetGrid() {
-        IGridNode node = ae2easycraft$getGhostActionNode();
-        if (node != null && node.getGrid() != null) {
-            return node.getGrid();
+        if (this.obj != null && this.obj.getTargetGrid() != null) {
+            return this.obj.getTargetGrid();
         }
-        return this.obj != null ? this.obj.getTargetGrid() : null;
+        IGridNode node = ae2easycraft$getGhostActionNode();
+        return node != null ? node.getGrid() : null;
     }
 
     @Override
@@ -151,11 +156,24 @@ public abstract class MixinContainerWirelessCraftingTerminal extends Container i
         if (node != null) {
             return node;
         }
-        return this.obj != null ? this.obj.getActionableNode(true) : null;
+        if (this.obj != null && this.obj.getTargetGrid() != null) {
+            IGridNode actionable = this.obj.getActionableNode(true);
+            if (actionable != null) {
+                return actionable;
+            }
+            return this.obj.getTargetGrid()
+                .getPivot();
+        }
+        return null;
     }
 
     @Override
     public BaseActionSource ae2easycraft$getGhostActionSource() {
+        // WCT's own constructor initializes mySrc before this.obj is assigned (leaving mySrc.via == null);
+        // mirror WCT's ContainerCraftConfirm.getActionSrc() by building WCTPlayerSource with this.obj.
+        if (this.player != null && this.obj != null) {
+            return new WCTPlayerSource(this.player, this.obj);
+        }
         return this.getActionSource();
     }
 
@@ -166,8 +184,13 @@ public abstract class MixinContainerWirelessCraftingTerminal extends Container i
 
     @Override
     public boolean ae2easycraft$isGhostTerminalUsable() {
+        // Mirror WCT's own ContainerWirelessCraftingTerminal.detectAndSendChanges():
+        // WCT's WirelessTerminalGuiObject.rangeCheck(true) returns false once myWap is cached
+        // out of normal WAP range (or across dimensions), so an installed Infinity Booster Card
+        // bypasses isInRange() as long as the container is valid and the ME network is powered.
+        boolean inRangeOrBoosted = (Reference.WCT_BOOSTER_ENABLED && this.isBoosterInstalled()) || this.isInRange();
         return this.player != null && this.isValidContainer()
-            && this.isInRange()
+            && inRangeOrBoosted
             && this.networkIsPowered()
             && this.canInteractWith(this.player);
     }
